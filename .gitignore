@@ -1,0 +1,6 @@
+datasets/
+CLAUDE.md
+__pycache__/
+.claude/
+.vscode/
+*.pyc
