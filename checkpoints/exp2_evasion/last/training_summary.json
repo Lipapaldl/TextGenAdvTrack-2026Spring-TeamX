@@ -1,0 +1,101 @@
+{
+  "epoch": 10,
+  "metrics": {
+    "score_name": "official_val_auc",
+    "score": 0.5242077638888889,
+    "epoch": 10,
+    "train_loss": 4.662495263749772e-06,
+    "dev": {
+      "count": 1410,
+      "accuracy": 1.0,
+      "f1": 1.0,
+      "auc": 1.0,
+      "loss": 2.410673859129828e-06,
+      "by_language": {
+        "en": {
+          "count": 770,
+          "accuracy": 1.0,
+          "f1": 1.0,
+          "auc": 1.0
+        },
+        "ru": {
+          "count": 128,
+          "accuracy": 1.0,
+          "f1": 1.0,
+          "auc": NaN
+        },
+        "zh": {
+          "count": 512,
+          "accuracy": 1.0,
+          "f1": 1.0,
+          "auc": 1.0
+        }
+      }
+    },
+    "official_val": {
+      "count": 12000,
+      "accuracy": 0.504,
+      "f1": 0.490846877673225,
+      "auc": 0.5242077638888889,
+      "loss": 5.6675506064097085,
+      "by_language": {
+        "en": {
+          "count": 10272,
+          "accuracy": 0.5036993769470405,
+          "f1": 0.4440567066521265,
+          "auc": 0.5278833480322106
+        },
+        "ru": {
+          "count": 1138,
+          "accuracy": 0.5008787346221442,
+          "f1": 0.667447306791569,
+          "auc": 0.5324098097356066
+        },
+        "unknown": {
+          "count": 45,
+          "accuracy": 0.5555555555555556,
+          "f1": 0.5454545454545454,
+          "auc": 0.62
+        },
+        "zh": {
+          "count": 545,
+          "accuracy": 0.5119266055045871,
+          "f1": 0.6536458333333334,
+          "auc": 0.5368791747468218
+        }
+      }
+    }
+  },
+  "args": {
+    "model_name": "hfl/chinese-roberta-wwm-ext",
+    "train_path": "/root/textgen/data/train_data/train.csv",
+    "dev_path": "/root/textgen/data/train_data/dev.csv",
+    "official_val_path": "/root/textgen/data/Official_data/UCAS_AISAD_TEXT-val.csv",
+    "evasion_paths": [
+      "/root/textgen/data/train_data/evasion_samples.csv",
+      "/root/textgen/data/train_data/evasion_samples_extra.csv"
+    ],
+    "no_evasion": false,
+    "output_dir": "checkpoints/exp2_evasion",
+    "max_length": 512,
+    "batch_size": 16,
+    "eval_batch_size": 32,
+    "epochs": 10,
+    "learning_rate": 1e-05,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.06,
+    "grad_accum_steps": 1,
+    "threshold": 0.5,
+    "seed": 42,
+    "num_workers": 0,
+    "fp16": true,
+    "max_train_samples": null,
+    "max_eval_samples": null,
+    "include_dev_in_train": false
+  },
+  "label_mapping": {
+    "machine_text": 0,
+    "human_text": 1
+  },
+  "text_prediction": "softmax(logits)[:, 1]"
+}

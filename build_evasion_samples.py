@@ -19,8 +19,8 @@ from config import DATA_DIR, SEED
 np.random.seed(SEED)
 random.seed(SEED)
 
-TRAIN_PATH = os.path.join(DATA_DIR, "train.csv")
-EVASION_OUT_PATH = os.path.join(DATA_DIR, "evasion_samples.csv")
+TRAIN_PATH = os.path.join(DATA_DIR, "train_data", "train.csv")
+EVASION_OUT_PATH = os.path.join(DATA_DIR, "train_data", "evasion_samples.csv")
 
 # ── Targets for evasion samples ────────────────────────────────────
 # We want ~2500 total evasion samples, focusing on zh/ru

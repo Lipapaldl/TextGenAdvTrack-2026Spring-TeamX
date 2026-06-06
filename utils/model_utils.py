@@ -16,12 +16,12 @@ def adjust_prediction_score(pred_label, pred_score, model_type):
         float: Adjusted score where higher values indicate more likely human-written text
     """
         
-    # if model_type == "your model":
-    #     # your model: xxx=machine(0), yyy=human(1)
-    #     if pred_label == "xxx":  # Predicted as human
-    #         return pred_score
-    #     else:  # yyy, predicted as machine
-    #         return 1 - pred_score
+    if model_type == "your model":
+        # your model: xxx=machine(0), yyy=human(1)
+        if pred_label == "xxx":  # Predicted as human
+            return pred_score
+        else:  # yyy, predicted as machine
+            return 1 - pred_score
         
     else:
         # Default handling, return original score

@@ -19,8 +19,8 @@ np.random.seed(SEED)
 
 # ── Paths ──────────────────────────────────────────────────────────
 LLM_MULTITUDES_DIR = os.path.join(DATA_DIR, "datasets", "data")
-TRAIN_OUT_PATH = os.path.join(DATA_DIR, "train.csv")
-DEV_OUT_PATH = os.path.join(DATA_DIR, "dev.csv")
+TRAIN_OUT_PATH = os.path.join(DATA_DIR, "train_data", "train.csv")
+DEV_OUT_PATH = os.path.join(DATA_DIR, "train_data", "dev.csv")
 DEV_RATIO = 0.15
 
 # ── Generic prompts by language ────────────────────────────────────

@@ -13,39 +13,64 @@ Binary classification for detecting AI-generated text, developed for the **UCAS_
 **Task**: Given a `(prompt, text)` pair, predict whether the text is human-written (`1`) or machine-generated (`0`).
 
 ### Setup
-
+install pytorch 2.7
 ```bash
 # Python 3.10+ with conda
 conda create -n gtd_env python=3.10
 conda activate gtd_env
-pip install transformers pandas numpy scikit-learn openpyxl datasets
-pip install sentencepiece sacremoses  # optional, for back-translation
+pip install -r requirements.txt
 ```
 
 On Windows, always set `PYTHONIOENCODING=utf-8` to avoid GBK encoding errors:
 ```bash
 set PYTHONIOENCODING=utf-8          # cmd
 $env:PYTHONIOENCODING="utf-8"       # PowerShell
+
 ```
 
 ### Repository Structure
 
 ```
-├── config.py                  # Shared config (paths, model, hyperparams)
-├── prepare_data.py            # Stage 2: build train/dev from LLM-Multitudes + Wikipedia
-├── download_human_text.py     # Download Wikipedia human-text for training
-├── build_evasion_samples.py   # Stage 3: evasion attack sample generation
-├── prediction.py              # Model inference → <team-name>.xlsx
+├── README.md
+├── requirements.txt           # Key Python dependencies
+├── instruction.pdf            # Project instruction document
+├── config.py                  # Shared config: paths, model, hyperparameters
+├── download_human_text.py     # Stage 1: download external human text
+├── prepare_data.py            # Stage 2: build train/dev data
+├── build_evasion_samples.py   # Stage 3: generate evasion samples
+├── train.py                   # Stage 4: fine-tune Chinese RoBERTa-wwm
+├── prediction.py              # Generate submission Excel
 ├── evaluate.py                # Compute AUC/ACC/F1 against ground truth
-├── utils/
-│   └── model_utils.py         # adjust_prediction_score()
-├── train.csv                  # Training set (10,421 samples)
-├── dev.csv                    # Internal dev set (1,840 samples)
-├── datasets/                  # LLM-Multitudes parquet files
-├── UCAS_AISAD_TEXT-val.csv    # Official validation set
-├── UCAS_AISAD_TEXT-val_label.csv  # Validation labels
-├── UCAS_AISAD_TEXT-test1.csv  # Test set 1
-└── UCAS_AISAD_TEXT-test2.csv  # Test set 2 (evasion attacks)
+├── data/
+│   ├── human_text.csv         # External human-written text
+│   ├── train_data/
+│   │   ├── train.csv          # Training set
+│   │   ├── dev.csv            # Internal dev set
+│   │   ├── evasion_samples.csv
+│   │   └── evasion_samples_extra.csv
+│   └── Official_data/
+│       ├── UCAS_AISAD_TEXT-val.csv
+│       ├── UCAS_AISAD_TEXT-val_label.csv
+│       └── UCAS_AISAD_TEXT-test1.csv
+├── checkpoints/               # Saved model checkpoints
+│   ├── exp1_no_evasion/
+│   │   ├── best/              # Best checkpoint for Exp-1
+│   │   ├── last/              # Last epoch checkpoint for Exp-1
+│   │   └── history.json       # Exp-1 training/evaluation history
+│   ├── exp2_evasion/
+│   │   ├── best/              # Best checkpoint for Exp-2
+│   │   ├── last/              # Last epoch checkpoint for Exp-2
+│   │   └── history.json       # Exp-2 training/evaluation history
+│   ├── exp3_evasion_10/
+│   │   └── best/              # Best checkpoint for 10% evasion experiment
+│   └── roberta_wwm/
+│       └── history.json       # Earlier default-run history
+├── results/
+│   └── your-team-name.xlsx    # Generated submission workbook
+├── output/                    # MinerU/PDF conversion artifacts
+└── utils/
+    ├── helper.py
+    └── model_utils.py
 ```
 
 ### Data Pipeline
@@ -95,6 +120,31 @@ Perturbation strategies:
 | Homoglyph substitution | ru | Cyrillic ↔ Latin look-alikes |
 
 All generated samples are labeled `0` (machine/AI-origin).
+
+#### Stage 4: Fine-tune the Detector
+
+```bash
+# Exp-1: original training data only
+python train.py --no-evasion --output-dir checkpoints/exp1_no_evasion
+
+# Exp-2: original training data + all evasion samples
+python train.py --output-dir checkpoints/exp2_full_evasion
+
+# Exp-3: original training data + different evasion ratios
+python train.py --evasion-frac 0.1 --output-dir checkpoints/exp3_evasion_10
+python train.py --evasion-frac 0.2 --output-dir checkpoints/exp3_evasion_20
+python train.py --evasion-frac 0.3 --output-dir checkpoints/exp3_evasion_30
+```
+
+`train.py` loads `train.csv`, optionally samples and merges evasion data, keeps `dev.csv` for internal monitoring, evaluates on the official validation set, and saves the best checkpoint by official validation AUC. The input is encoded as a sentence pair: `tokenizer(prompt, text)`, equivalent to `[CLS] prompt [SEP] text [SEP]`. The submitted score is the class-1 probability, i.e. `P(human_text | prompt, text)`.
+
+Each saved `best/` or `last/` checkpoint includes a `training_summary.json` file. Its top-level fields are:
+
+- `epoch`: the epoch number when this checkpoint was saved.
+- `metrics`: training loss plus `dev` and `official_val` metrics. Each validation block contains `count`, `accuracy`, `f1`, `auc`, `loss`, and `by_language` for per-language results.
+- `args`: command-line arguments used for the run, including data paths, output directory, batch size, max length, and evasion settings.
+- `label_mapping`: label definition, where `machine_text=0` and `human_text=1`.
+- `text_prediction`: the submitted probability definition, `softmax(logits)[:, 1]`.
 
 ### Model
 
@@ -165,6 +215,9 @@ Excel file (`<team-name>.xlsx`) with two sheets:
 - Language detection uses Unicode-range heuristic — Bulgarian (Cyrillic) may be classified as Russian
 - zh/ru machine text source samples are scarce (9 and 2 respectively in LLM-Multitudes); evasion diversity is limited by few source texts
 - Back-translation requires stable HuggingFace connection (Helsinki-NLP OPUS models)
+- The current training data can contain source-style shortcuts: many human samples come from Wikipedia/external human text, while machine samples come from LLM-Multitudes or evasion generation. This can make the internal dev set look overly strong while official validation remains close to random.
+- The internal dev set is useful for training diagnostics only. Official validation metrics should be treated as the primary model-selection signal because they better reflect the target distribution.
+- Better generalization likely requires more same-prompt human/machine pairs, more natural human sources such as QA/forum/comment-style text, balanced language-label coverage, and source-aware train/dev splitting.
 
 ---
 
@@ -177,13 +230,12 @@ Excel file (`<team-name>.xlsx`) with two sheets:
 **任务**：给定 `(prompt, text)` 对，判断文本是人类撰写（`1`）还是机器生成（`0`）。
 
 ### 环境配置
-
+install pytorch 2.x
 ```bash
-# Python 3.10+，推荐使用 conda
+# Python 3.10+ with conda
 conda create -n gtd_env python=3.10
 conda activate gtd_env
-pip install transformers pandas numpy scikit-learn openpyxl datasets
-pip install sentencepiece sacremoses  # 可选，用于回译增强
+pip install -r requirements.txt
 ```
 
 Windows 下务必设置 `PYTHONIOENCODING=utf-8` 避免 GBK 编码错误：
@@ -195,21 +247,45 @@ $env:PYTHONIOENCODING="utf-8"       # PowerShell
 ### 仓库结构
 
 ```
-├── config.py                  # 共享配置（路径、模型、训练超参）
+├── README.md
+├── requirements.txt           # 关键 Python 依赖
+├── instruction.pdf            # 项目说明文档
+├── config.py                  # 共享配置：路径、模型、训练超参
+├── download_human_text.py     # 阶段一：下载外部人类文本
 ├── prepare_data.py            # 阶段二：构建训练/开发集
-├── download_human_text.py     # 下载 Wikipedia 人类文本
-├── build_evasion_samples.py   # 阶段三：生成对抗逃避样本
-├── prediction.py              # 模型推理 → <team-name>.xlsx
+├── build_evasion_samples.py   # 阶段三：生成逃避攻击样本
+├── train.py                   # 阶段四：微调 Chinese RoBERTa-wwm
+├── prediction.py              # 生成提交 Excel
 ├── evaluate.py                # 计算 AUC/ACC/F1
-├── utils/
-│   └── model_utils.py         # adjust_prediction_score()
-├── train.csv                  # 训练集（10,421 条）
-├── dev.csv                    # 内部开发集（1,840 条）
-├── datasets/                  # LLM-Multitudes parquet 文件
-├── UCAS_AISAD_TEXT-val.csv    # 官方验证集
-├── UCAS_AISAD_TEXT-val_label.csv  # 验证集标签
-├── UCAS_AISAD_TEXT-test1.csv  # 测试集 1
-└── UCAS_AISAD_TEXT-test2.csv  # 测试集 2（逃避攻击样本）
+├── data/
+│   ├── human_text.csv         # 外部人类文本
+│   ├── train_data/
+│   │   ├── train.csv          # 训练集
+│   │   ├── dev.csv            # 内部开发集
+│   │   ├── evasion_samples.csv # 逃逸样本 
+│   │   └── evasion_samples_extra.csv # 逃逸样本 
+│   └── Official_data/
+│       ├── UCAS_AISAD_TEXT-val.csv # 官方验证集
+│       ├── UCAS_AISAD_TEXT-val_label.csv # 官方验证集标签
+│       └── UCAS_AISAD_TEXT-test1.csv # 测试集（要提交的）
+├── checkpoints/               # 保存的模型 checkpoint
+│   ├── exp1_no_evasion/
+│   │   ├── best/              # Exp-1 最佳 checkpoint
+│   │   ├── last/              # Exp-1 最后一轮 checkpoint
+│   │   └── history.json       # Exp-1 训练和评估历史
+│   ├── exp2_evasion/
+│   │   ├── best/              # Exp-2 最佳 checkpoint
+│   │   ├── last/              # Exp-2 最后一轮 checkpoint
+│   │   └── history.json       # Exp-2 训练和评估历史
+│   ├── exp3_evasion_10/
+│   │   └── best/              # 10% 逃避样本实验的最佳 checkpoint
+│   └── roberta_wwm/
+│       └── history.json       # 早期默认运行的历史记录
+├── results/
+│   └── your-team-name.xlsx    # 已生成的提交文件
+└── utils/
+    ├── helper.py
+    └── model_utils.py
 ```
 
 ### 数据流水线
@@ -260,6 +336,41 @@ python build_evasion_samples.py --max-en-source 300
 
 所有生成样本均标记为 `0`（机器/AI 来源）。
 
+#### 阶段四：微调检测模型
+
+```bash
+# Exp-1：仅使用原始训练数据
+python train.py --no-evasion --output-dir checkpoints/exp1_no_evasion
+
+# Exp-2：原始训练数据 + 全量逃避样本
+python train.py --output-dir checkpoints/exp2_full_evasion
+
+# Exp-3：原始训练数据 + 不同比例逃避样本
+python train.py --evasion-frac 0.1 --output-dir checkpoints/exp3_evasion_10
+python train.py --evasion-frac 0.2 --output-dir checkpoints/exp3_evasion_20
+python train.py --evasion-frac 0.3 --output-dir checkpoints/exp3_evasion_30
+```
+训练时如果遇到huggingface网络问题加载不了模型：
+linux系统：
+
+训练前执行：
+
+export HF_ENDPOINT=https://hf-mirror.com
+
+windows系统：
+
+$env:HF_ENDPOINT = "https://hf-mirror.com"
+
+`train.py` 会读取 `train.csv`，按需采样并合并逃避样本，保留 `dev.csv` 作为内部训练监控，在官方验证集上计算整体与分语言指标，并按官方验证集 AUC 保存最佳 checkpoint。模型输入使用句对编码：`tokenizer(prompt, text)`，等价于 `[CLS] prompt [SEP] text [SEP]`。最终提交的 `text_prediction` 是类别 1 的概率，即 `P(human_text | prompt, text)`。
+
+每个保存的 `best/` 或 `last/` checkpoint 中都会包含 `training_summary.json`。其顶层字段含义如下：
+
+- `epoch`：保存该 checkpoint 时的轮数。
+- `metrics`：训练损失以及 `dev`、`official_val` 的评估指标。每个验证块包含 `count`、`accuracy`、`f1`、`auc`、`loss` 和按语言统计的 `by_language`。
+- `args`：本次运行使用的命令行参数，包括数据路径、输出目录、batch size、max length、逃避样本设置等。
+- `label_mapping`：标签定义，`machine_text=0`，`human_text=1`。
+- `text_prediction`：提交概率的定义，即 `softmax(logits)[:, 1]`。
+
 ### 模型
 
 **架构**：`hfl/chinese-roberta-wwm-ext` + 分类头（`AutoModelForSequenceClassification`, num_labels=2）
@@ -268,16 +379,16 @@ python build_evasion_samples.py --max-en-source 300
 
 **超参数**：
 
-| 参数 | 值 |
+| 参数 | 值     |
 |-----------|-------|
-| max_length | 256 |
-| batch_size | 16 |
-| learning_rate | 2e-5 |
+| max_length | 256   |
+| batch_size | 16    |
+| learning_rate | 2e-5  |
 | optimizer | AdamW |
-| warmup_ratio | 0.06 |
-| epochs | 3 |
-| fp16 | True |
-| seed | 42 |
+| warmup_ratio | 0.06  |
+| epochs | 5     |
+| fp16 | True  |
+| seed | 42    |
 
 ### 训练数据分布
 
@@ -287,7 +398,7 @@ python build_evasion_samples.py --max-en-source 300
 | dev | 1,840 | 893 | 947 | 689 | 915 | 236 |
 
 - 训练集中逃避样本：2,901 条（23.7%）
-- 各语言机器文本数：zh=1,189 / en=4,400 / ru=722
+- 训练集中各语言机器文本数：zh=1,189 / en=4,400 / ru=722
 
 ### 评估
 
@@ -310,8 +421,8 @@ python evaluate.py \
 **评分公式**：`(0.6 * AUC + 0.3 * ACC + 0.1 * F1) / 100`
 
 ### 提交格式
-
-Excel 文件（`<队伍名>.xlsx`），包含两个 sheet：
+results/your-team-name.xlsx 采用逃逸样本比例50的模型预测checkpoints/exp3_evasion_50（目前AUC最好的）
+包含两个 sheet：
 
 | Sheet | 列名 |
 |-------|---------|
@@ -329,3 +440,6 @@ Excel 文件（`<队伍名>.xlsx`），包含两个 sheet：
 - 语言检测使用 Unicode 范围启发式方法 — 保加利亚语（西里尔字母）可能被归类为俄语
 - LLM-Multitudes 中 zh/ru 机器文本源样本极少（分别为 9 条和 2 条）；逃避样本多样性受限于少量源文本
 - 回译增强需要稳定的 HuggingFace 网络连接（Helsinki-NLP OPUS 模型）
+- 当前训练数据可能存在来源风格捷径：许多人类样本来自 Wikipedia，而机器样本来自 LLM-Multitudes 或逃避样本生成。这会导致内部 dev 表现虚高，但官方验证集接近随机。
+- 内部 dev 更适合做训练过程监控，不应作为最终模型选择的主要依据；官方验证集指标更接近目标分布，应优先参考。
+- 若要提升泛化能力，需要补充同 prompt 的 human/machine 配对、更多问答/论坛/评论类**自然人类文本**、按语言和标签平衡的数据，以及按来源划分的 train/dev。

@@ -5,15 +5,27 @@ import os
 
 # ── Paths ──────────────────────────────────────────────────────────
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = PROJECT_ROOT
+DATA_DIR = os.path.join(PROJECT_ROOT, "data")
+TRAIN_DATA_DIR = os.path.join(DATA_DIR, "train_data")
+OFFICIAL_DATA_DIR = os.path.join(DATA_DIR, "Official_data")
 
-VAL_PATH = os.path.join(DATA_DIR, "UCAS_AISAD_TEXT-val.csv")
-VAL_LABEL_PATH = os.path.join(DATA_DIR, "UCAS_AISAD_TEXT-val_label.csv")
-TEST1_PATH = os.path.join(DATA_DIR, "UCAS_AISAD_TEXT-test1.csv")
-TEST2_PATH = os.path.join(DATA_DIR, "UCAS_AISAD_TEXT-test2.csv")
+TRAIN_PATH = os.path.join(TRAIN_DATA_DIR, "train.csv")
+DEV_PATH = os.path.join(TRAIN_DATA_DIR, "dev.csv")
+EVASION_PATHS = [
+    os.path.join(TRAIN_DATA_DIR, "evasion_samples.csv"),
+    os.path.join(TRAIN_DATA_DIR, "evasion_samples_extra.csv"),
+]
+HUMAN_TEXT_PATH = os.path.join(DATA_DIR, "human_text.csv")
+
+VAL_PATH = os.path.join(OFFICIAL_DATA_DIR, "UCAS_AISAD_TEXT-val.csv")
+VAL_LABEL_PATH = os.path.join(OFFICIAL_DATA_DIR, "UCAS_AISAD_TEXT-val_label.csv")
+TEST1_PATH = os.path.join(OFFICIAL_DATA_DIR, "UCAS_AISAD_TEXT-test1.csv")
+TEST2_PATH = os.path.join(OFFICIAL_DATA_DIR, "UCAS_AISAD_TEXT-test2.csv")
 
 RESULT_DIR = os.path.join(PROJECT_ROOT, "results")
+CHECKPOINT_DIR = os.path.join(PROJECT_ROOT, "checkpoints")
 os.makedirs(RESULT_DIR, exist_ok=True)
+os.makedirs(CHECKPOINT_DIR, exist_ok=True)
 
 # ── Team ───────────────────────────────────────────────────────────
 TEAM_NAME = "your-team-name"
@@ -22,12 +34,12 @@ TEAM_NAME = "your-team-name"
 MODEL_NAME = "hfl/chinese-roberta-wwm-ext"
 MODEL_TYPE = "your-model"  # identifier used by adjust_prediction_score
 NUM_LABELS = 2
-MAX_LENGTH = 256  # reduce to 256 if VRAM limited, otherwise 512
+MAX_LENGTH = 512 # reduce to 256 if VRAM limited, otherwise 512
 
 # ── Training ───────────────────────────────────────────────────────
 BATCH_SIZE = 16
-LEARNING_RATE = 2e-5
-EPOCHS = 3
+LEARNING_RATE = 1e-5
+EPOCHS = 5
 WARMUP_RATIO = 0.06
 FP16 = True
 SEED = 42
